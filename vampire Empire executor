@@ -1,0 +1,1012 @@
+--[[
+    🌟 Vampire Empire Executor v15.0 - Ultimate Panel Edition + Script Search & Library
+    ✅ Her butonun kendi paneli var!
+    🔥 Geri dönüş butonu eklendi
+    🚀 Tüm paneller özelleştirildi
+    ✨ Düzeltilmiş ve geliştirilmiş versiyon
+    🔍 Script arama ve hazır script kütüphanesi eklendi!
+    🛠️ Aranan scriptleri kolayca çalıştır!
+]]
+
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+
+-- TEMEL DEĞİŞKENLER
+local VERSION = "15.1"
+local CurrentTheme = {
+    Main = Color3.fromRGB(15, 0, 0),
+    Secondary = Color3.fromRGB(40, 0, 0),
+    Text = Color3.fromRGB(255, 180, 180),
+    Accent = Color3.fromRGB(200, 0, 0),
+    Highlight = Color3.fromRGB(255, 50, 50)
+}
+
+-- OYUNCU DEĞİŞKENLERİ
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- UÇMA ÖZELLİĞİ İÇİN DEĞİŞKENLER
+local flying = false
+local flySpeed = 50
+local flyKeys = {
+    [Enum.KeyCode.W] = false,
+    [Enum.KeyCode.A] = false,
+    [Enum.KeyCode.S] = false,
+    [Enum.KeyCode.D] = false,
+    [Enum.KeyCode.Space] = false,
+    [Enum.KeyCode.LeftShift] = false
+}
+
+-- HIZ ÖZELLİĞİ İÇİN DEĞİŞKENLER
+local speedHack = false
+local originalWalkSpeed = humanoid.WalkSpeed
+
+-- ESP ÖZELLİĞİ İÇİN DEĞİŞKENLER
+local espEnabled = false
+local espTable = {}
+
+-- NOFOG ÖZELLİĞİ
+local originalFogEnd = Lighting.FogEnd
+
+-- PANEL YÖNETİCİ
+local currentPanel = nil
+local panels = {}
+local mainEditorPanel = nil
+local ScreenGui = nil
+
+-- HAZIR SCRIPT KÜTÜPHANESİ
+local scriptLibrary = {
+    {name = "Merhaba Dünya", code = "print('Merhaba Dünya!')"},
+    {name = "Speed Hack", code = "game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 100"},
+    {name = "Fly (Temel)", code = [[
+        local p = game.Players.LocalPlayer
+        local c = p.Character or p.CharacterAdded:Wait()
+        local h = c:WaitForChild("HumanoidRootPart")
+        local bv = Instance.new("BodyVelocity", h)
+        bv.Velocity = Vector3.new(0,50,0)
+        bv.MaxForce = Vector3.new(1,4000,1)/0
+        wait(5)
+        bv:Destroy()
+    ]]},
+    {name = "ESP (Highlight)", code = [[
+        for _,p in pairs(game.Players:GetPlayers()) do
+            if p ~= game.Players.LocalPlayer then
+                local h = Instance.new("Highlight")
+                h.Parent = p.Character
+                h.FillColor = Color3.fromRGB(255,0,0)
+                h.OutlineColor = Color3.fromRGB(255,255,255)
+            end
+        end
+    ]]},
+    {name = "Infinite Yield", code = "loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()"}
+    -- Buraya daha çok script ekleyebilirsiniz
+}
+
+-- YARDIMCI FONKSİYONLAR
+local function CreateNotification(title, text, duration)
+    StarterGui:SetCore("SendNotification", {
+        Title = title,
+        Text = text,
+        Duration = duration or 3
+    })
+end
+
+local function TweenButton(button, hover)
+    local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local targetColor = hover and CurrentTheme.Highlight or button:GetAttribute("BaseColor")
+    
+    local tween = TweenService:Create(button, tweenInfo, {BackgroundColor3 = targetColor})
+    tween:Play()
+end
+
+-- OYUNCU FONKSİYONLARI
+local function ToggleFly()
+    flying = not flying
+    
+    if flying then
+        -- Uçma özelliğini başlat
+        local bodyVelocity = Instance.new("BodyVelocity")
+        bodyVelocity.Velocity = Vector3.new(0, 0, 0)
+        bodyVelocity.MaxForce = Vector3.new(0, math.huge, 0)
+        bodyVelocity.Parent = rootPart
+        
+        -- Klavye girişlerini dinle
+        local flyConnection
+        flyConnection = RunService.Stepped:Connect(function()
+            if not flying then 
+                flyConnection:Disconnect()
+                return 
+            end
+            
+            local velocity = Vector3.new(0, 0, 0)
+            
+            if flyKeys[Enum.KeyCode.W] then
+                velocity = velocity + (workspace.CurrentCamera.CFrame.LookVector * flySpeed)
+            end
+            if flyKeys[Enum.KeyCode.S] then
+                velocity = velocity - (workspace.CurrentCamera.CFrame.LookVector * flySpeed)
+            end
+            if flyKeys[Enum.KeyCode.A] then
+                velocity = velocity - (workspace.CurrentCamera.CFrame.RightVector * flySpeed)
+            end
+            if flyKeys[Enum.KeyCode.D] then
+                velocity = velocity + (workspace.CurrentCamera.CFrame.RightVector * flySpeed)
+            end
+            if flyKeys[Enum.KeyCode.Space] then
+                velocity = velocity + Vector3.new(0, flySpeed, 0)
+            end
+            if flyKeys[Enum.KeyCode.LeftShift] then
+                velocity = velocity - Vector3.new(0, flySpeed/2, 0)
+            end
+            
+            bodyVelocity.Velocity = velocity
+        end)
+        
+        -- Klavye girişlerini takip et
+        local inputBegan = UserInputService.InputBegan:Connect(function(input)
+            if flyKeys[input.KeyCode] ~= nil then
+                flyKeys[input.KeyCode] = true
+            end
+        end)
+        
+        local inputEnded = UserInputService.InputEnded:Connect(function(input)
+            if flyKeys[input.KeyCode] ~= nil then
+                flyKeys[input.KeyCode] = false
+            end
+        end)
+        
+        CreateNotification("Fly", "Uçma özelliği aktif!", 3)
+    else
+        -- Uçma özelliğini kapat
+        for _, v in pairs(rootPart:GetChildren()) do
+            if v:IsA("BodyVelocity") then
+                v:Destroy()
+            end
+        end
+        CreateNotification("Fly", "Uçma özelliği kapatıldı!", 3)
+    end
+end
+
+local function ToggleSpeed()
+    speedHack = not speedHack
+    
+    if speedHack then
+        humanoid.WalkSpeed = 100
+        CreateNotification("Speed Hack", "Hız artırıcı aktif!", 3)
+    else
+        humanoid.WalkSpeed = originalWalkSpeed
+        CreateNotification("Speed Hack", "Hız artırıcı kapatıldı!", 3)
+    end
+end
+
+local function ToggleESP()
+    espEnabled = not espEnabled
+    
+    if espEnabled then
+        -- ESP'yi başlat
+        local function AddESP(p)
+            if p ~= player and p.Character then
+                local highlight = Instance.new("Highlight")
+                highlight.Name = "VampireESP"
+                highlight.FillColor = Color3.fromRGB(255, 0, 0)
+                highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                highlight.FillTransparency = 0.5
+                highlight.Parent = p.Character
+                espTable[p] = highlight
+            end
+        end
+        
+        -- Mevcut oyuncular için ESP ekle
+        for _, p in ipairs(Players:GetPlayers()) do
+            AddESP(p)
+        end
+        
+        -- Yeni oyuncular için ESP ekle
+        Players.PlayerAdded:Connect(AddESP)
+        
+        -- Oyuncu çıkışlarını temizle
+        Players.PlayerRemoving:Connect(function(p)
+            if espTable[p] then
+                espTable[p]:Destroy()
+                espTable[p] = nil
+            end
+        end)
+        
+        CreateNotification("ESP", "ESP aktif edildi!", 3)
+    else
+        -- ESP'yi kapat
+        for _, highlight in pairs(espTable) do
+            highlight:Destroy()
+        end
+        espTable = {}
+        CreateNotification("ESP", "ESP kapatıldı!", 3)
+    end
+end
+
+local function ToggleNoFog()
+    if Lighting.FogEnd == 100000 then
+        Lighting.FogEnd = originalFogEnd
+        CreateNotification("No Fog", "Sis geri yüklendi!", 3)
+    else
+        originalFogEnd = Lighting.FogEnd
+        Lighting.FogEnd = 100000
+        CreateNotification("No Fog", "Sis kaldırıldı!", 3)
+    end
+end
+
+local function ToggleFullBright()
+    if Lighting.GlobalShadows then
+        Lighting.GlobalShadows = false
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        CreateNotification("Fullbright", "Fullbright aktif!", 3)
+    else
+        Lighting.GlobalShadows = true
+        Lighting.Brightness = 1
+        CreateNotification("Fullbright", "Fullbright kapatıldı!", 3)
+    end
+end
+
+-- PANEL FONKSİYONLARI
+local function ShowPanel(panelName)
+    -- Önceki paneli gizle
+    if currentPanel then
+        currentPanel.Visible = false
+    end
+    
+    -- Yeni paneli göster
+    if panelName == "Editor" then
+        mainEditorPanel.Visible = true
+        currentPanel = mainEditorPanel
+    elseif panels[panelName] then
+        panels[panelName].Visible = true
+        currentPanel = panels[panelName]
+    end
+end
+
+-- ARAMA PANELİ OLUŞTUR
+local function CreateSearchPanel(parentFrame, scriptBox)
+    local panel = Instance.new("Frame")
+    panel.Name = "SearchPanel"
+    panel.Size = UDim2.new(1, -20, 0.75, 0)
+    panel.Position = UDim2.new(0, 10, 0.1, 0)
+    panel.BackgroundColor3 = CurrentTheme.Secondary
+    panel.Visible = false
+    panel.Parent = parentFrame
+
+    -- Geri butonu
+    local backButton = Instance.new("TextButton")
+    backButton.Text = "← Editöre Dön"
+    backButton.Size = UDim2.new(0.2, 0, 0.05, 0)
+    backButton.Position = UDim2.new(0.05, 0, 0.05, 0)
+    backButton.BackgroundColor3 = CurrentTheme.Accent
+    backButton.TextColor3 = CurrentTheme.Text
+    backButton.Font = Enum.Font.GothamMedium
+    backButton.TextSize = 14
+    backButton.Parent = panel
+
+    backButton.MouseButton1Click:Connect(function()
+        ShowPanel("Editor")
+    end)
+
+    -- Başlık
+    local title = Instance.new("TextLabel")
+    title.Text = "🔍 Script Arama & Kütüphane"
+    title.Size = UDim2.new(1, 0, 0.08, 0)
+    title.Position = UDim2.new(0, 0, 0.11, 0)
+    title.TextColor3 = CurrentTheme.Text
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 18
+    title.Parent = panel
+
+    -- Arama kutusu
+    local searchBox = Instance.new("TextBox")
+    searchBox.Name = "SearchBox"
+    searchBox.PlaceholderText = "Script ara..."
+    searchBox.Size = UDim2.new(0.7, 0, 0.07, 0)
+    searchBox.Position = UDim2.new(0.15, 0, 0.2, 0)
+    searchBox.BackgroundColor3 = CurrentTheme.Main
+    searchBox.TextColor3 = CurrentTheme.Text
+    searchBox.Font = Enum.Font.GothamMedium
+    searchBox.TextSize = 14
+    searchBox.ClearTextOnFocus = false
+    searchBox.Parent = panel
+
+    -- Script listesi (ScrollingFrame)
+    local scrollFrame = Instance.new("ScrollingFrame")
+    scrollFrame.Size = UDim2.new(0.9, 0, 0.62, 0)
+    scrollFrame.Position = UDim2.new(0.05, 0, 0.3, 0)
+    scrollFrame.BackgroundTransparency = 1
+    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, #scriptLibrary * 60)
+    scrollFrame.ScrollBarThickness = 8
+    scrollFrame.Parent = panel
+
+    local function RefreshScripts(query)
+        for _, child in ipairs(scrollFrame:GetChildren()) do
+            if child:IsA("Frame") then child:Destroy() end
+        end
+        local y = 0
+        for _, scriptInfo in ipairs(scriptLibrary) do
+            if not query or query == "" or scriptInfo.name:lower():find(query:lower()) then
+                local frame = Instance.new("Frame")
+                frame.Size = UDim2.new(1, 0, 0, 50)
+                frame.Position = UDim2.new(0, 0, 0, y)
+                frame.BackgroundColor3 = CurrentTheme.Main
+                frame.Parent = scrollFrame
+
+                local nameLabel = Instance.new("TextLabel")
+                nameLabel.Text = scriptInfo.name
+                nameLabel.Size = UDim2.new(0.45, 0, 1, 0)
+                nameLabel.Position = UDim2.new(0.02, 0, 0, 0)
+                nameLabel.TextColor3 = CurrentTheme.Text
+                nameLabel.BackgroundTransparency = 1
+                nameLabel.Font = Enum.Font.GothamBold
+                nameLabel.TextSize = 15
+                nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+                nameLabel.Parent = frame
+
+                local copyBtn = Instance.new("TextButton")
+                copyBtn.Text = "Editöre Kopyala"
+                copyBtn.Size = UDim2.new(0.22, 0, 0.7, 0)
+                copyBtn.Position = UDim2.new(0.50, 0, 0.15, 0)
+                copyBtn.BackgroundColor3 = CurrentTheme.Accent
+                copyBtn.TextColor3 = CurrentTheme.Text
+                copyBtn.Font = Enum.Font.GothamMedium
+                copyBtn.TextSize = 13
+                copyBtn.Parent = frame
+
+                copyBtn.MouseButton1Click:Connect(function()
+                    scriptBox.Text = scriptInfo.code
+                    CreateNotification("Başarılı", "Script editöre kopyalandı!")
+                end)
+
+                local runBtn = Instance.new("TextButton")
+                runBtn.Text = "Çalıştır"
+                runBtn.Size = UDim2.new(0.18, 0, 0.7, 0)
+                runBtn.Position = UDim2.new(0.75, 0, 0.15, 0)
+                runBtn.BackgroundColor3 = CurrentTheme.Highlight
+                runBtn.TextColor3 = CurrentTheme.Text
+                runBtn.Font = Enum.Font.GothamBold
+                runBtn.TextSize = 13
+                runBtn.Parent = frame
+
+                runBtn.MouseButton1Click:Connect(function()
+                    ExecuteScript({Text = scriptInfo.code})
+                end)
+
+                y = y + 54
+            end
+        end
+        scrollFrame.CanvasSize = UDim2.new(0, 0, 0, y + 10)
+    end
+
+    searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+        RefreshScripts(searchBox.Text)
+    end)
+
+    RefreshScripts()
+    return panel
+end
+
+local function CreateSettingsPanel(parentFrame)
+    local panel = Instance.new("Frame")
+    panel.Name = "SettingsPanel"
+    panel.Size = UDim2.new(1, -20, 0.75, 0)
+    panel.Position = UDim2.new(0, 10, 0.1, 0)
+    panel.BackgroundColor3 = CurrentTheme.Secondary
+    panel.Visible = false
+    panel.Parent = parentFrame
+    
+    -- Geri dönüş butonu
+    local backButton = Instance.new("TextButton")
+    backButton.Text = "← Editöre Dön"
+    backButton.Size = UDim2.new(0.2, 0, 0.05, 0)
+    backButton.Position = UDim2.new(0.05, 0, 0.05, 0)
+    backButton.BackgroundColor3 = CurrentTheme.Accent
+    backButton.TextColor3 = CurrentTheme.Text
+    backButton.Font = Enum.Font.GothamMedium
+    backButton.TextSize = 14
+    backButton.Parent = panel
+    
+    backButton.MouseButton1Click:Connect(function()
+        ShowPanel("Editor")
+    end)
+    
+    -- Ayarlar içeriği
+    local title = Instance.new("TextLabel")
+    title.Text = "⚙️ AYARLAR PANELİ"
+    title.Size = UDim2.new(1, 0, 0.1, 0)
+    title.Position = UDim2.new(0, 0, 0.1, 0)
+    title.TextColor3 = CurrentTheme.Text
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 20
+    title.Parent = panel
+    
+    -- Tema seçimi
+    local themeLabel = Instance.new("TextLabel")
+    themeLabel.Text = "Tema:"
+    themeLabel.Size = UDim2.new(0.2, 0, 0.05, 0)
+    themeLabel.Position = UDim2.new(0.1, 0, 0.25, 0)
+    themeLabel.TextColor3 = CurrentTheme.Text
+    themeLabel.BackgroundTransparency = 1
+    themeLabel.Font = Enum.Font.GothamMedium
+    themeLabel.TextSize = 16
+    themeLabel.TextXAlignment = Enum.TextXAlignment.Left
+    themeLabel.Parent = panel
+    
+    local themeDropdown = Instance.new("TextButton")
+    themeDropdown.Text = "Vampire Theme ▼"
+    themeDropdown.Size = UDim2.new(0.3, 0, 0.05, 0)
+    themeDropdown.Position = UDim2.new(0.3, 0, 0.25, 0)
+    themeDropdown.BackgroundColor3 = CurrentTheme.Accent
+    themeDropdown.TextColor3 = CurrentTheme.Text
+    themeDropdown.Font = Enum.Font.GothamMedium
+    themeDropdown.TextSize = 14
+    themeDropdown.Parent = panel
+    
+    themeDropdown.MouseButton1Click:Connect(function()
+        CreateNotification("Tema Değiştirildi", "Vampire teması aktif edildi!")
+    end)
+    
+    -- Yeni ayar öğeleri eklendi
+    local settings = {
+        {"Auto Execute", "Scripti otomatik çalıştır"},
+        {"Anti AFK", "AFK kalmayı engelle"},
+        {"UI Animations", "Arayüz animasyonları"}
+    }
+    
+    for i, setting in ipairs(settings) do
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(0.8, 0, 0.1, 0)
+        frame.Position = UDim2.new(0.1, 0, 0.35 + (i * 0.12), 0)
+        frame.BackgroundColor3 = CurrentTheme.Main
+        frame.Parent = panel
+        
+        local toggle = Instance.new("TextButton")
+        toggle.Text = setting[1]
+        toggle.Size = UDim2.new(0.6, 0, 0.8, 0)
+        toggle.Position = UDim2.new(0.05, 0, 0.1, 0)
+        toggle.BackgroundColor3 = CurrentTheme.Secondary
+        toggle.TextColor3 = CurrentTheme.Text
+        toggle.Font = Enum.Font.GothamMedium
+        toggle.TextSize = 14
+        toggle.Parent = frame
+        
+        local desc = Instance.new("TextLabel")
+        desc.Text = setting[2]
+        desc.Size = UDim2.new(0.3, 0, 0.8, 0)
+        desc.Position = UDim2.new(0.65, 0, 0.1, 0)
+        desc.TextColor3 = CurrentTheme.Text
+        desc.BackgroundTransparency = 1
+        desc.Font = Enum.Font.Gotham
+        desc.TextSize = 12
+        desc.TextXAlignment = Enum.TextXAlignment.Left
+        desc.Parent = frame
+        
+        toggle.MouseButton1Click:Connect(function()
+            CreateNotification("Ayar Değiştirildi", setting[1].." ayarı değiştirildi!")
+        end)
+    end
+    
+    return panel
+end
+
+local function CreatePluginsPanel(parentFrame)
+    local panel = Instance.new("Frame")
+    panel.Name = "PluginsPanel"
+    panel.Size = UDim2.new(1, -20, 0.75, 0)
+    panel.Position = UDim2.new(0, 10, 0.1, 0)
+    panel.BackgroundColor3 = CurrentTheme.Secondary
+    panel.Visible = false
+    panel.Parent = parentFrame
+    
+    -- Geri dönüş butonu
+    local backButton = Instance.new("TextButton")
+    backButton.Text = "← Editöre Dön"
+    backButton.Size = UDim2.new(0.2, 0, 0.05, 0)
+    backButton.Position = UDim2.new(0.05, 0, 0.05, 0)
+    backButton.BackgroundColor3 = CurrentTheme.Accent
+    backButton.TextColor3 = CurrentTheme.Text
+    backButton.Font = Enum.Font.GothamMedium
+    backButton.TextSize = 14
+    backButton.Parent = panel
+    
+    backButton.MouseButton1Click:Connect(function()
+        ShowPanel("Editor")
+    end)
+    
+    -- Eklentiler listesi
+    local title = Instance.new("TextLabel")
+    title.Text = "🔌 EKLENTİ YÖNETİCİSİ"
+    title.Size = UDim2.new(1, 0, 0.1, 0)
+    title.Position = UDim2.new(0, 0, 0.1, 0)
+    title.TextColor3 = CurrentTheme.Text
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 20
+    title.Parent = panel
+    
+    -- Örnek eklenti butonları
+    local plugins = {
+        {"ESP", "Oyuncuları görselleştir", Color3.fromRGB(255, 50, 50), ToggleESP},
+        {"Fly", "Uçma özelliği", Color3.fromRGB(50, 50, 255), ToggleFly},
+        {"Speed Hack", "Hız artırıcı", Color3.fromRGB(255, 255, 50), ToggleSpeed},
+        {"Fullbright", "Karanlıkta görme", Color3.fromRGB(255, 200, 50), ToggleFullBright},
+        {"No Fog", "Sisi kaldır", Color3.fromRGB(150, 150, 255), ToggleNoFog}
+    }
+    
+    local scrollFrame = Instance.new("ScrollingFrame")
+    scrollFrame.Size = UDim2.new(0.9, 0, 0.7, 0)
+    scrollFrame.Position = UDim2.new(0.05, 0, 0.2, 0)
+    scrollFrame.BackgroundTransparency = 1
+    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, #plugins * 100)
+    scrollFrame.ScrollBarThickness = 8
+    scrollFrame.Parent = panel
+    
+    for i, plugin in ipairs(plugins) do
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(1, 0, 0, 90)
+        frame.Position = UDim2.new(0, 0, 0, (i-1) * 100)
+        frame.BackgroundColor3 = CurrentTheme.Main
+        frame.Parent = scrollFrame
+        
+        local nameLabel = Instance.new("TextLabel")
+        nameLabel.Text = plugin[1]
+        nameLabel.Size = UDim2.new(0.6, 0, 0.4, 0)
+        nameLabel.Position = UDim2.new(0.05, 0, 0.1, 0)
+        nameLabel.TextColor3 = CurrentTheme.Text
+        nameLabel.BackgroundTransparency = 1
+        nameLabel.Font = Enum.Font.GothamBold
+        nameLabel.TextSize = 16
+        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+        nameLabel.Parent = frame
+        
+        local descLabel = Instance.new("TextLabel")
+        descLabel.Text = plugin[2]
+        descLabel.Size = UDim2.new(0.6, 0, 0.4, 0)
+        descLabel.Position = UDim2.new(0.05, 0, 0.5, 0)
+        descLabel.TextColor3 = CurrentTheme.Text
+        descLabel.BackgroundTransparency = 1
+        descLabel.Font = Enum.Font.GothamMedium
+        descLabel.TextSize = 12
+        descLabel.TextXAlignment = Enum.TextXAlignment.Left
+        descLabel.Parent = frame
+        
+        local loadBtn = Instance.new("TextButton")
+        loadBtn.Text = "Aktif Et"
+        loadBtn.Size = UDim2.new(0.25, 0, 0.6, 0)
+        loadBtn.Position = UDim2.new(0.7, 0, 0.2, 0)
+        loadBtn.BackgroundColor3 = plugin[3]
+        loadBtn.TextColor3 = Color3.new(1, 1, 1)
+        loadBtn.Font = Enum.Font.GothamMedium
+        loadBtn.TextSize = 14
+        loadBtn.Parent = frame
+        loadBtn:SetAttribute("BaseColor", plugin[3])
+        
+        loadBtn.MouseButton1Click:Connect(function()
+            plugin[4]()
+        end)
+        
+        loadBtn.MouseEnter:Connect(function()
+            TweenButton(loadBtn, true)
+        end)
+        
+        loadBtn.MouseLeave:Connect(function()
+            TweenButton(loadBtn, false)
+        end)
+    end
+    
+    return panel
+end
+
+local function CreateVisualsPanel(parentFrame)
+    local panel = Instance.new("Frame")
+    panel.Name = "VisualsPanel"
+    panel.Size = UDim2.new(1, -20, 0.75, 0)
+    panel.Position = UDim2.new(0, 10, 0.1, 0)
+    panel.BackgroundColor3 = CurrentTheme.Secondary
+    panel.Visible = false
+    panel.Parent = parentFrame
+    
+    -- Geri dönüş butonu
+    local backButton = Instance.new("TextButton")
+    backButton.Text = "← Editöre Dön"
+    backButton.Size = UDim2.new(0.2, 0, 0.05, 0)
+    backButton.Position = UDim2.new(0.05, 0, 0.05, 0)
+    backButton.BackgroundColor3 = CurrentTheme.Accent
+    backButton.TextColor3 = CurrentTheme.Text
+    backButton.Font = Enum.Font.GothamMedium
+    backButton.TextSize = 14
+    backButton.Parent = panel
+    
+    backButton.MouseButton1Click:Connect(function()
+        ShowPanel("Editor")
+    end)
+    
+    -- Görsel efektler içeriği
+    local title = Instance.new("TextLabel")
+    title.Text = "👁️ GÖRSEL EFEKTLER"
+    title.Size = UDim2.new(1, 0, 0.1, 0)
+    title.Position = UDim2.new(0, 0, 0.1, 0)
+    title.TextColor3 = CurrentTheme.Text
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 20
+    title.Parent = panel
+    
+    -- Görsel efekt seçenekleri
+    local visuals = {
+        {"ESP", "Oyuncuları işaretle", false, ToggleESP},
+        {"Fullbright", "Karanlıkta görmeyi sağla", false, ToggleFullBright},
+        {"No Fog", "Sisi kaldır", false, ToggleNoFog}
+    }
+    
+    for i, visual in ipairs(visuals) do
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(0.8, 0, 0.08, 0)
+        frame.Position = UDim2.new(0.1, 0, 0.25 + (i * 0.1), 0)
+        frame.BackgroundColor3 = CurrentTheme.Main
+        frame.Parent = panel
+        
+        local toggle = Instance.new("TextButton")
+        toggle.Text = visual[1]
+        toggle.Size = UDim2.new(0.6, 0, 1, 0)
+        toggle.Position = UDim2.new(0, 0, 0, 0)
+        toggle.BackgroundColor3 = CurrentTheme.Secondary
+        toggle.TextColor3 = CurrentTheme.Text
+        toggle.Font = Enum.Font.GothamMedium
+        toggle.TextSize = 14
+        toggle.Parent = frame
+        
+        local desc = Instance.new("TextLabel")
+        desc.Text = visual[2]
+        desc.Size = UDim2.new(0.4, 0, 1, 0)
+        desc.Position = UDim2.new(0.6, 0, 0, 0)
+        desc.TextColor3 = CurrentTheme.Text
+        desc.BackgroundTransparency = 1
+        desc.Font = Enum.Font.Gotham
+        desc.TextSize = 12
+        desc.TextXAlignment = Enum.TextXAlignment.Left
+        desc.Parent = frame
+        
+        toggle.MouseButton1Click:Connect(function()
+            visual[3] = not visual[3]
+            visual[4]()
+            if visual[3] then
+                toggle.BackgroundColor3 = CurrentTheme.Accent
+            else
+                toggle.BackgroundColor3 = CurrentTheme.Secondary
+            end
+        end)
+    end
+    
+    return panel
+end
+
+local function CreatePlayerPanel(parentFrame)
+    local panel = Instance.new("Frame")
+    panel.Name = "PlayerPanel"
+    panel.Size = UDim2.new(1, -20, 0.75, 0)
+    panel.Position = UDim2.new(0, 10, 0.1, 0)
+    panel.BackgroundColor3 = CurrentTheme.Secondary
+    panel.Visible = false
+    panel.Parent = parentFrame
+    
+    -- Geri dönüş butonu
+    local backButton = Instance.new("TextButton")
+    backButton.Text = "← Editöre Dön"
+    backButton.Size = UDim2.new(0.2, 0, 0.05, 0)
+    backButton.Position = UDim2.new(0.05, 0, 0.05, 0)
+    backButton.BackgroundColor3 = CurrentTheme.Accent
+    backButton.TextColor3 = CurrentTheme.Text
+    backButton.Font = Enum.Font.GothamMedium
+    backButton.TextSize = 14
+    backButton.Parent = panel
+    
+    backButton.MouseButton1Click:Connect(function()
+        ShowPanel("Editor")
+    end)
+    
+    -- Oyuncu araçları içeriği
+    local title = Instance.new("TextLabel")
+    title.Text = "👤 OYUNCU ARAÇLARI"
+    title.Size = UDim2.new(1, 0, 0.1, 0)
+    title.Position = UDim2.new(0, 0, 0.1, 0)
+    title.TextColor3 = CurrentTheme.Text
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 20
+    title.Parent = panel
+    
+    -- Oyuncu özellikleri
+    local playerOptions = {
+        {"God Mode", "Ölümsüzlük", false, function()
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+            CreateNotification("God Mode", "Ölümsüzlük aktif!")
+        end},
+        {"Speed Hack", "Hız artırıcı", false, ToggleSpeed},
+        {"Fly", "Uçma özelliği", false, ToggleFly},
+        {"Noclip", "Fizikleri kapat", false, function()
+            local noclip = not humanoid:GetAttribute("Noclip")
+            humanoid:SetAttribute("Noclip", noclip)
+            if noclip then
+                RunService.Stepped:Connect(function()
+                    if humanoid:GetAttribute("Noclip") then
+                        for _, part in ipairs(character:GetDescendants()) do
+                            if part:IsA("BasePart") then
+                                part.CanCollide = false
+                            end
+                        end
+                    end
+                end)
+                CreateNotification("Noclip", "Noclip aktif!")
+            else
+                CreateNotification("Noclip", "Noclip kapatıldı!")
+            end
+        end},
+        {"Infinite Yield", "Gelişmiş komutlar", true, function()
+            loadstring(game:HttpGet('https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source'))()
+            CreateNotification("Başarılı", "Infinite Yield yüklendi!")
+        end}
+    }
+    
+    for i, option in ipairs(playerOptions) do
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(0.8, 0, 0.08, 0)
+        frame.Position = UDim2.new(0.1, 0, 0.25 + (i * 0.1), 0)
+        frame.BackgroundColor3 = CurrentTheme.Main
+        frame.Parent = panel
+        
+        local btn = Instance.new("TextButton")
+        btn.Text = option[1]
+        btn.Size = UDim2.new(0.6, 0, 1, 0)
+        btn.Position = UDim2.new(0, 0, 0, 0)
+        btn.BackgroundColor3 = option[3] and CurrentTheme.Accent or CurrentTheme.Secondary
+        btn.TextColor3 = CurrentTheme.Text
+        btn.Font = Enum.Font.GothamMedium
+        btn.TextSize = 14
+        btn.Parent = frame
+        
+        local desc = Instance.new("TextLabel")
+        desc.Text = option[2]
+        desc.Size = UDim2.new(0.4, 0, 1, 0)
+        desc.Position = UDim2.new(0.6, 0, 0, 0)
+        desc.TextColor3 = CurrentTheme.Text
+        desc.BackgroundTransparency = 1
+        desc.Font = Enum.Font.Gotham
+        desc.TextSize = 12
+        desc.TextXAlignment = Enum.TextXAlignment.Left
+        desc.Parent = frame
+        
+        btn.MouseButton1Click:Connect(function()
+            option[4]()
+            if option[1] ~= "Infinite Yield" then
+                option[3] = not option[3]
+                if option[3] then
+                    btn.BackgroundColor3 = CurrentTheme.Accent
+                else
+                    btn.BackgroundColor3 = CurrentTheme.Secondary
+                end
+            end
+        end)
+    end
+    
+    return panel
+end
+
+-- BUTON FONKSİYONLARI
+local function ExecuteScript(scriptBox)
+    if scriptBox.Text ~= "" then
+        local success, err = pcall(function()
+            loadstring(scriptBox.Text)()
+        end)
+        
+        if success then
+            CreateNotification("Başarılı", "Script çalıştırıldı!")
+        else
+            CreateNotification("Hata", "Script hatası: "..tostring(err), 5)
+        end
+    else
+        CreateNotification("Uyarı", "Script boş!")
+    end
+end
+
+local function ClearEditor(scriptBox)
+    scriptBox.Text = ""
+    CreateNotification("Temizlendi", "Editör içeriği silindi")
+end
+
+local function SaveScript(scriptBox)
+    -- Bu fonksiyon scripti kaydetmek için genişletilebilir
+    CreateNotification("Bilgi", "Script kaydetme özelliği aktif edildi")
+end
+
+local function LoadScript(scriptBox)
+    -- Bu fonksiyon script yüklemek için genişletilebilir
+    CreateNotification("Bilgi", "Script yükleme özelliği aktif edildi")
+end
+
+-- GUI OLUŞTURMA
+local function CreateGUI()
+    if ScreenGui then ScreenGui:Destroy() end
+    
+    ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "VampireEmpireExecutor"
+    ScreenGui.Parent = CoreGui
+    ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+    -- ANA PENCERE
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Name = "MainFrame"
+    MainFrame.Size = UDim2.new(0.7, 0, 0.8, 0)
+    MainFrame.Position = UDim2.new(0.15, 0, 0.1, 0)
+    MainFrame.BackgroundColor3 = CurrentTheme.Main
+    MainFrame.Active = true
+    MainFrame.Draggable = true
+    MainFrame.Parent = ScreenGui
+
+    -- BAŞLIK ÇUBUĞU
+    local TitleBar = Instance.new("Frame")
+    TitleBar.Name = "TitleBar"
+    TitleBar.Size = UDim2.new(1, 0, 0.05, 0)
+    TitleBar.BackgroundColor3 = CurrentTheme.Secondary
+    TitleBar.Parent = MainFrame
+
+    local TitleLabel = Instance.new("TextLabel")
+    TitleLabel.Text = "🧛♂️ VAMPIRE EMPIRE v"..VERSION
+    TitleLabel.Size = UDim2.new(0.8, 0, 1, 0)
+    TitleLabel.Position = UDim2.new(0.01, 0, 0, 0)
+    TitleLabel.TextColor3 = CurrentTheme.Text
+    TitleLabel.BackgroundTransparency = 1
+    TitleLabel.Font = Enum.Font.GothamBlack
+    TitleLabel.TextSize = 18
+    TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    TitleLabel.Parent = TitleBar
+
+    local CloseButton = Instance.new("TextButton")
+    CloseButton.Name = "CloseButton"
+    CloseButton.Text = "✕"
+    CloseButton.Size = UDim2.new(0.08, 0, 1, 0)
+    CloseButton.Position = UDim2.new(0.92, 0, 0, 0)
+    CloseButton.TextColor3 = CurrentTheme.Text
+    CloseButton.BackgroundColor3 = CurrentTheme.Accent
+    CloseButton.Font = Enum.Font.GothamBold
+    CloseButton.TextSize = 20
+    CloseButton.Parent = TitleBar
+
+    CloseButton.MouseButton1Click:Connect(function()
+        ScreenGui.Enabled = not ScreenGui.Enabled
+    end)
+    
+    CloseButton.MouseEnter:Connect(function()
+        TweenService:Create(CloseButton, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(255, 0, 0)}):Play()
+    end)
+    
+    CloseButton.MouseLeave:Connect(function()
+        TweenService:Create(CloseButton, TweenInfo.new(0.1), {BackgroundColor3 = CurrentTheme.Accent}):Play()
+    end)
+
+    -- KONTROL PANELİ (BUTONLAR)
+    local ControlPanel = Instance.new("Frame")
+    ControlPanel.Name = "ControlPanel"
+    ControlPanel.Size = UDim2.new(1, -20, 0.15, 0)
+    ControlPanel.Position = UDim2.new(0, 10, 0.85, 0)
+    ControlPanel.BackgroundTransparency = 1
+    ControlPanel.Parent = MainFrame
+
+    local UIListLayout = Instance.new("UIListLayout")
+    UIListLayout.Padding = UDim.new(0, 5)
+    UIListLayout.FillDirection = Enum.FillDirection.Horizontal
+    UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    UIListLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+    UIListLayout.Parent = ControlPanel
+
+    -- EDITOR ALANI (Varsayılan panel)
+    local EditorFrame = Instance.new("ScrollingFrame")
+    EditorFrame.Name = "EditorFrame"
+    EditorFrame.Size = UDim2.new(1, -20, 0.75, 0)
+    EditorFrame.Position = UDim2.new(0, 10, 0.1, 0)
+    EditorFrame.BackgroundColor3 = CurrentTheme.Secondary
+    EditorFrame.CanvasSize = UDim2.new(0, 0, 5, 0) -- Başlangıçta daha büyük bir canvas boyutu
+    EditorFrame.ScrollBarThickness = 8
+    EditorFrame.Parent = MainFrame
+
+    local ScriptBox = Instance.new("TextBox")
+    ScriptBox.Name = "ScriptBox"
+    ScriptBox.MultiLine = true
+    ScriptBox.ClearTextOnFocus = false
+    ScriptBox.Text = "-- Scriptinizi buraya yazın...\n-- Örnek: print('Merhaba Dünya!')"
+    ScriptBox.Size = UDim2.new(1, -20, 1, -20)
+    ScriptBox.Position = UDim2.new(0, 10, 0, 10)
+    ScriptBox.BackgroundTransparency = 1
+    ScriptBox.TextColor3 = CurrentTheme.Text
+    ScriptBox.Font = Enum.Font.RobotoMono
+    ScriptBox.TextSize = 14
+    ScriptBox.TextXAlignment = Enum.TextXAlignment.Left
+    ScriptBox.TextYAlignment = Enum.TextYAlignment.Top -- Corrected
+    ScriptBox.Parent = EditorFrame
+    
+    -- ScriptBox içeriği değiştikçe CanvasSize'ı ayarla
+    ScriptBox:GetPropertyChangedSignal("Text"):Connect(function()
+        local textBounds = game:GetService("TextService"):GetTextSize(ScriptBox.Text, ScriptBox.TextSize, ScriptBox.Font, ScriptBox.AbsoluteSize)
+        EditorFrame.CanvasSize = UDim2.new(0, 0, 0, math.max(EditorFrame.AbsoluteSize.Y, textBounds.Y + 20))
+    end)
+
+    mainEditorPanel = EditorFrame
+    currentPanel = mainEditorPanel
+
+    -- BUTONLARI OLUŞTUR
+    local buttons = {
+        {Text = "▶️ Çalıştır", Action = ExecuteScript, Color = CurrentTheme.Highlight},
+        {Text = "🗑️ Temizle", Action = ClearEditor, Color = CurrentTheme.Accent},
+        {Text = "🔍 Script Ara", Action = function() ShowPanel("SearchPanel") end, Color = CurrentTheme.Accent},
+        {Text = "⚙️ Ayarlar", Action = function() ShowPanel("SettingsPanel") end, Color = CurrentTheme.Accent},
+        {Text = "🔌 Eklentiler", Action = function() ShowPanel("PluginsPanel") end, Color = CurrentTheme.Accent},
+        {Text = "👁️ Görseller", Action = function() ShowPanel("VisualsPanel") end, Color = CurrentTheme.Accent},
+        {Text = "👤 Oyuncu", Action = function() ShowPanel("PlayerPanel") end, Color = CurrentTheme.Accent}
+    }
+
+    for _, btnData in ipairs(buttons) do
+        local button = Instance.new("TextButton")
+        button.Name = btnData.Text:gsub(" ", ""):gsub("️", "")
+        button.Text = btnData.Text
+        button.Size = UDim2.new(0.15, 0, 0.8, 0)
+        button.BackgroundColor3 = btnData.Color
+        button.TextColor3 = CurrentTheme.Text
+        button.Font = Enum.Font.GothamBold
+        button.TextSize = 14
+        button.Parent = ControlPanel
+        button:SetAttribute("BaseColor", btnData.Color)
+
+        button.MouseButton1Click:Connect(function()
+            if btnData.Action then
+                if btnData.Text == "▶️ Çalıştır" or btnData.Text == "🗑️ Temizle" then
+                    btnData.Action(ScriptBox)
+                else
+                    btnData.Action()
+                end
+            end
+        end)
+
+        button.MouseEnter:Connect(function()
+            TweenButton(button, true)
+        end)
+        
+        button.MouseLeave:Connect(function()
+            TweenButton(button, false)
+        end)
+    end
+
+    -- Alt panelleri oluştur ve 'panels' tablosuna ekle
+    panels.SearchPanel = CreateSearchPanel(MainFrame, ScriptBox)
+    panels.SettingsPanel = CreateSettingsPanel(MainFrame)
+    panels.PluginsPanel = CreatePluginsPanel(MainFrame)
+    panels.VisualsPanel = CreateVisualsPanel(MainFrame)
+    panels.PlayerPanel = CreatePlayerPanel(MainFrame)
+    
+    -- Başlangıçta ana editör panelini göster
+    ShowPanel("Editor")
+end
+
+-- GUI'yi başlat
+CreateGUI()
+
+-- Toggle GUI with a keybind (e.g., RightControl)
+UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+    if input.KeyCode == Enum.KeyCode.RightControl and not gameProcessedEvent then
+        if ScreenGui then
+            ScreenGui.Enabled = not ScreenGui.Enabled
+        else
+            CreateGUI()
+        end
+    end
+end)
